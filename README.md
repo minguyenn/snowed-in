@@ -19,7 +19,6 @@ Runs as a Chrome extension for **Google Meet**: every camera frame goes through 
 | One index finger | Writes in the fog |
 | Pucker your lips and blow | Breath fogs the glass; old writing reappears |
 | Shake your head | Snow on the glass slides off, a gust outside |
-| Smile | The room warms up, snow falls slower |
 | Leave your seat | You get snowed in within a few minutes |
 
 The popup has: effect on/off, snow pile on/off, freeze interactions, clear the glass.

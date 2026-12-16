@@ -592,13 +592,11 @@ function runVision(now, dt){
       S.lastFace=now;
       const cats=r.faceBlendshapes?.[0]?.categories||[];
       const get=n=>cats.find(c=>c.categoryName===n)?.score||0;
-      const smile=(get('mouthSmileLeft')+get('mouthSmileRight'))/2;
       // blowing = lips pushed forward (pucker / funnel), not just an open mouth while talking
       const blow=Math.max(get('mouthPucker'),get('mouthFunnel'));
       S.blowRaw = blow>.5 ? Math.min((blow-.5)/.3,1) : 0;
       const lm=r.faceLandmarks[0]; const [mx,my]=lmToScreen((lm[13].x+lm[14].x)/2,(lm[13].y+lm[14].y)/2);
       S.mouthX=mx; S.mouthY=my;
-      S.smile += (smile-S.smile)*.3;
       const m=r.facialTransformationMatrixes?.[0]?.data;
       if(m){ const yaw=Math.atan2(m[8],m[10]); yawHist.push([now,yaw]); }
     }
@@ -674,7 +672,7 @@ function step(now){
   // the glass gets colder the longer you sit, and very cold when nobody is there
   const coldTarget = S.present ? Math.min(S.sitTime/(CFG.sitMinutesToChin*60),1)*.55 : .95;
   S.cold += (coldTarget-S.cold)*Math.min(dt*.3*Math.max(speedK,0.0001),1);
-  S.warm += (Math.min(S.smile*1.6,1)-S.warm)*Math.min(dt*.6,1);   // slow: a mood, not a button
+  // smile detection removed: the room no longer warms up (S.warm stays 0)
   const warmK = 1-S.warm*.6;
 
   // snowfall intensity outside follows the pile rate

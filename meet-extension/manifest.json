@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Snowed In — frosted glass for your Meet camera",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Turns your Google Meet camera into a fogged-up winter window: wipe it with your hand, breathe on it, write in the fog, and get slowly snowed in.",
   "permissions": [
     "storage"
