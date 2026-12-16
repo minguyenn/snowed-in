@@ -25,7 +25,7 @@ video{display:none}
 <div id="snowStatus">Đang mở camera…</div>
 <div id="snowHud">
   <p><b>Tuyết vùi</b> — ngồi càng lâu tuyết càng dâng.</p>
-  <p>Xoè bàn tay để lau · chỉ một ngón trỏ để viết lên sương · chu môi thổi để hà hơi — chữ cũ sẽ hiện lại · lắc đầu cho tuyết trên kính rụng · cười cho phòng ấm lên</p>
+  <p>Xoè bàn tay để lau · chỉ một ngón trỏ để viết lên sương · chu môi thổi để hà hơi — chữ cũ sẽ hiện lại · lắc đầu cho tuyết trên kính rụng</p>
   <p><kbd>F</kbd> tuyết nhanh ×10 &nbsp;<kbd>Space</kbd> đóng băng &nbsp;<kbd>M</kbd> lật gương &nbsp;<kbd>R</kbd> làm lại &nbsp;<kbd>B</kbd> đổi nền &nbsp;<kbd>G</kbd> giữ để hà hơi &nbsp;<kbd>⌥</kbd>+kéo để viết &nbsp;<kbd>T</kbd> tuỳ chỉnh &nbsp;<kbd>D</kbd> debug &nbsp;<kbd>H</kbd> ẩn/hiện bảng này</p>
 </div>
 <div id="snowDebug"></div>
@@ -689,13 +689,11 @@ function runVision(now, dt){
       S.lastFace=now;
       const cats=r.faceBlendshapes?.[0]?.categories||[];
       const get=n=>cats.find(c=>c.categoryName===n)?.score||0;
-      const smile=(get('mouthSmileLeft')+get('mouthSmileRight'))/2;
       // blowing = lips pushed forward (pucker / funnel), not just an open mouth while talking
       const blow=Math.max(get('mouthPucker'),get('mouthFunnel'));
       S.blowRaw = blow>.5 ? Math.min((blow-.5)/.3,1) : 0;
       const lm=r.faceLandmarks[0]; const [mx,my]=lmToScreen((lm[13].x+lm[14].x)/2,(lm[13].y+lm[14].y)/2);
       S.mouthX=mx; S.mouthY=my;
-      S.smile += (smile-S.smile)*.3;
       const m=r.facialTransformationMatrixes?.[0]?.data;
       if(m){ const yaw=Math.atan2(m[8],m[10]); yawHist.push([now,yaw]); }
     }
@@ -827,7 +825,7 @@ function frame(){
   // the glass gets colder the longer you sit, and very cold when nobody is there
   const coldTarget = S.present ? Math.min(S.sitTime/(P.pileMin*60),1)*.55 : .95;
   S.cold += (coldTarget-S.cold)*Math.min(dt*.3*Math.max(speedK,0.0001),1);
-  S.warm += (Math.min(S.smile*1.6,1)-S.warm)*Math.min(dt*.6,1);   // slow: a mood, not a button
+  // smile detection removed: the room no longer warms up (S.warm stays 0)
   const warmK = 1-S.warm*.6;
 
   // snowfall intensity outside follows the pile rate
@@ -904,7 +902,7 @@ models   ${Object.entries(modelState).map(([k,v])=>k+': '+String(v).slice(0,40))
 mask     ${compPass.m.uniforms.uHasMask.value?'có':'chưa'}   ${visionErr}
 present  ${S.present}   sit ${(S.sitTime/60).toFixed(1)} min
 pile     ${(avg*100).toFixed(1)}%   cold ${S.cold.toFixed(2)}
-smile    ${S.smile.toFixed(2)}   warm ${S.warm.toFixed(2)}   blow ${S.blowRaw.toFixed(2)}
+blow     ${S.blowRaw.toFixed(2)}
 hands    ${hands.map(h=>h.on?h.mode:'-').join(' / ')}
 fast ${S.fast}  frozen ${S.frozen}  mirror ${map.mirror}`;
   }
