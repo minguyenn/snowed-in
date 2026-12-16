@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+:root{color-scheme:dark}
+body{margin:0;width:280px;padding:14px 16px;background:#0e1420;color:#e8eef6;font:14px/1.45 system-ui,sans-serif}
+h1{margin:0 0 2px;font-size:15px;font-weight:600}
+p{margin:0 0 10px;color:#9fb0c4;font-size:12.5px}
+label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #1e2738}
+input[type=checkbox]{width:18px;height:18px;accent-color:#9cc4ff}
+button{width:100%;margin-top:10px;padding:9px;border-radius:8px;border:1px solid #33405a;background:#162036;color:#e8eef6;font-size:13.5px;cursor:pointer}
+button:hover{background:#1d2a46}
+.hint{margin-top:12px;font-size:12px;color:#7f93ad}
+</style>
+</head>
+<body>
+<h1>Snowed In</h1>
+<p>A fogged-up winter window for your Google Meet camera.</p>
+<label>Effect on <input type="checkbox" id="enabled"></label>
+<label>Snow piling up <input type="checkbox" id="pile"></label>
+<label>Freeze interactions <input type="checkbox" id="frozen"></label>
+<button id="reset">Clear the glass</button>
+<div class="hint">Open hand to wipe · one finger to write · pucker and blow to fog it up · shake your head to knock the snow off.<br>Just installed or switched on? Reload the Meet tab.</div>
+<script src="popup.js"></script>
+</body>
+</html>
