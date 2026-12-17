@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowed In</title>
+<meta name="description" content="Snowed In turns your camera into a fogged-up winter window. Wipe it with your hand, breathe on it, write in the fog. A Chrome extension for Google Meet.">
+<meta property="og:title" content="Snowed In">
+<meta property="og:description" content="A fogged-up winter window for your camera. Wipe it, breathe on it, write in the fog.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;1,9..144,300&family=Be+Vietnam+Pro:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#e8eef6;--dim:#9fb0c4}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#070b14;color:var(--ink);overflow:hidden;font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.ui{position:fixed;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:18px clamp(16px,3vw,32px);pointer-events:none;font-size:13px;color:var(--dim);z-index:2}
+.ui.top{top:0}.ui.bot{bottom:0}
+.ui b{font-weight:500;color:var(--ink)}
+.ui a{pointer-events:auto;color:var(--ink);text-decoration:none}
+.ui a.lnk:hover{text-decoration:underline}
+.cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.btn{padding:11px 16px;border-radius:999px;background:#e8eef6;color:#0b1220!important;font-size:14px;font-weight:500;min-height:44px;display:inline-flex;align-items:center}
+.btn.ghost{background:rgba(232,238,246,.08);color:var(--ink)!important;border:1px solid rgba(232,238,246,.35);backdrop-filter:blur(6px)}
+.btn:hover{filter:brightness(1.08)}
+.btn:focus-visible,.ui a:focus-visible{outline:2px solid #9cc4ff;outline-offset:2px}
+@media (max-width:640px){.ui.bot{flex-direction:column;align-items:stretch;gap:12px}.cta{justify-content:stretch}.btn{justify-content:center;flex:1}}
+#hint{transition:opacity 1.2s ease;display:flex;gap:10px;align-items:center}
+#hint i{width:22px;height:22px;border:1px solid var(--dim);border-radius:50%;display:inline-block;position:relative}
+#hint i::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--ink);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{transform:translateX(5px)}}
+#cur{position:fixed;width:56px;height:56px;margin:-28px 0 0 -28px;border:1px solid rgba(232,238,246,.35);border-radius:50%;pointer-events:none;z-index:3;left:-100px;top:-100px;transition:width .3s,height .3s,margin .3s}
+@media (hover:none){#cur{display:none}}
+#fail{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;font-family:Fraunces,Georgia,serif;font-size:32px}
+</style>
+<div class="ui top"><span><b>Snowed In</b> · a winter window for your camera</span><a class="lnk" href="https://github.com/minguyenn/snowed-in">GitHub</a></div>
+<div class="ui bot"><span id="hint"><i></i><span id="hintText">Move your cursor to wipe the glass</span></span>
+<span class="cta"><a class="btn" href="/snow-buried">Try it with your camera</a><a class="btn ghost" href="https://github.com/minguyenn/snowed-in/archive/refs/heads/main.zip">Get the Meet extension</a></span></div>
+<div id="cur"></div>
+<div id="fail">Snowed In needs WebGL to draw the glass.</div>
+<canvas id="gl"></canvas>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const touch = matchMedia('(hover: none)').matches;
+const d = new Date();
+
+if (touch) document.getElementById('hintText').textContent = 'Swipe to wipe the glass';
+
+const canvas = document.getElementById('gl');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'}); }
+catch(e){ document.getElementById('fail').style.display='grid'; throw e; }
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+const DPR = Math.min(devicePixelRatio, 1.5);
+renderer.setPixelRatio(DPR);
+
+let W = innerWidth, H = innerHeight;
+
+/* ---------- 3D scene behind the glass ---------- */
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, W/H, 0.1, 100);
+const TAN = Math.tan(THREE.MathUtils.degToRad(25));
+
+// night backdrop with warm bokeh lamps
+const bgMat = new THREE.ShaderMaterial({
+  uniforms:{uTime:{value:0}, uAspect:{value:W/H}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`
+  varying vec2 vUv;uniform float uTime;uniform float uAspect;
+  vec3 lamp(vec2 uv, vec2 p, float r, vec3 c){vec2 d=uv-p;d.x*=uAspect;float l=length(d);return c*(smoothstep(r,r*.55,l)*.55+exp(-l*l/(r*r*9.))*.35);}
+  void main(){
+    vec2 uv=vUv;
+    vec3 col=mix(vec3(.012,.02,.045),vec3(.05,.075,.12),smoothstep(.15,.75,uv.y));
+    col+=vec3(.16,.11,.08)*exp(-pow((uv.y-.3)*5.,2.))*.5; // horizon glow from the city
+    float f=.92+.08*sin(uTime*1.3);
+    col+=lamp(uv,vec2(.18,.42),.035,vec3(1.,.62,.3))*f;
+    col+=lamp(uv,vec2(.31,.36),.022,vec3(1.,.72,.4));
+    col+=lamp(uv,vec2(.62,.40),.03,vec3(1.,.55,.28))*(.95+.05*sin(uTime*2.1));
+    col+=lamp(uv,vec2(.79,.33),.018,vec3(.9,.8,.6));
+    col+=lamp(uv,vec2(.9,.45),.04,vec3(1.,.6,.32));
+    col+=lamp(uv,vec2(.47,.30),.014,vec3(.6,.75,1.));
+    col*=1.-smoothstep(.0,.28,.28-uv.y)*.6; // darker ground
+    gl_FragColor=vec4(col,1.);
+  }`,
+  depthWrite:false
+});
+const bg = new THREE.Mesh(new THREE.PlaneGeometry(1,1), bgMat);
+bg.position.z = -40; scene.add(bg);
+
+// headline written into the scene, mid depth
+const TEXT_Z = -9;
+const tCan = document.createElement('canvas'); tCan.width = 2048; tCan.height = 1024;
+const tTex = new THREE.CanvasTexture(tCan);
+tTex.anisotropy = 4;
+function drawText(){
+  const c = tCan.getContext('2d'); c.clearRect(0,0,2048,1024);
+  c.fillStyle = '#f4efe6'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  c.font = '300 250px Fraunces, Georgia, serif';
+  c.fillText('Snowed', 1024, 430);
+  c.font = 'italic 300 250px Fraunces, Georgia, serif';
+  c.fillText('in.', 1024, 690);
+  c.fillStyle = 'rgba(244,239,230,.72)';
+  c.font = '400 58px "Be Vietnam Pro", system-ui, sans-serif';
+  c.fillText('a fogged-up window for your Google Meet camera', 1024, 860);
+  tTex.needsUpdate = true;
+}
+const textMesh = new THREE.Mesh(new THREE.PlaneGeometry(2,1), new THREE.MeshBasicMaterial({map:tTex, transparent:true, depthWrite:false}));
+textMesh.position.z = TEXT_Z; scene.add(textMesh);
+drawText();
+document.fonts && document.fonts.ready.then(()=>Promise.all([
+  document.fonts.load('300 100px Fraunces'), document.fonts.load('italic 300 100px Fraunces'), document.fonts.load('400 40px "Be Vietnam Pro"')
+])).then(drawText).catch(()=>{});
+
+// snow: all motion in the vertex shader
+const COUNT = touch ? 4500 : 9000;
+const seeds = new Float32Array(COUNT*4);
+for (let i=0;i<seeds.length;i++) seeds[i] = Math.random();
+const sGeo = new THREE.BufferGeometry();
+sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COUNT*3),3));
+sGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds,4));
+const snowMat = new THREE.ShaderMaterial({
+  uniforms:{uTime:{value:0},uAspect:{value:W/H},uPR:{value:DPR},uWind:{value:0},uH:{value:H},uSpeed:{value:reduce?.35:1}},
+  vertexShader:`
+  attribute vec4 aSeed;uniform float uTime,uAspect,uPR,uWind,uH,uSpeed;
+  varying float vBlur;varying float vFade;
+  void main(){
+    float z=-mix(1.6,32.,pow(aSeed.z,.8));
+    float hh=-z*${TAN.toFixed(5)}*1.15;
+    float hw=hh*uAspect*1.1;
+    float sp=mix(.55,1.25,aSeed.w)*uSpeed;
+    float t=uTime*sp;
+    float y=hh-mod(aSeed.y*2.*hh+t*.9,2.*hh);
+    float x=aSeed.x*2.*hw+uWind*(.6+.4*aSeed.w)+sin(t*.9+aSeed.x*40.)*.35*(.5+aSeed.y);
+    x=mod(x,2.*hw)-hw;
+    vec4 mv=modelViewMatrix*vec4(x,y,z,1.);
+    gl_Position=projectionMatrix*mv;
+    vBlur=clamp(abs(z-(${TEXT_Z}.))/11.,0.,1.);
+    vFade=smoothstep(34.,10.,-z);
+    float s=mix(.035,.09,aSeed.y*aSeed.w)*(1.+vBlur*1.6);
+    gl_PointSize=s*uPR*uH*.95/-mv.z;
+  }`,
+  fragmentShader:`
+  varying float vBlur;varying float vFade;
+  void main(){
+    float d=length(gl_PointCoord-.5);
+    float a=1.-smoothstep(.5-mix(.08,.48,vBlur),.5,d);
+    a*=mix(.95,.4,vBlur)*mix(.35,1.,vFade);
+    if(a<.01)discard;
+    gl_FragColor=vec4(vec3(.9,.94,1.),a);
+  }`,
+  transparent:true, depthWrite:false
+});
+const snow = new THREE.Points(sGeo, snowMat);
+snow.frustumCulled = false; scene.add(snow);
+
+/* ---------- render targets ---------- */
+const rtOpts = {minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, depthBuffer:true};
+let rtScene = new THREE.WebGLRenderTarget(1,1,rtOpts);
+let rtA = new THREE.WebGLRenderTarget(1,1,{...rtOpts,depthBuffer:false});
+let rtB = new THREE.WebGLRenderTarget(1,1,{...rtOpts,depthBuffer:false});
+const fogOpts = {minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,type:THREE.HalfFloatType};
+let fog0 = new THREE.WebGLRenderTarget(1,1,fogOpts), fog1 = new THREE.WebGLRenderTarget(1,1,fogOpts);
+
+const quadCam = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const quadGeo = new THREE.PlaneGeometry(2,2);
+const VS = `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+function pass(frag, uniforms){
+  const m = new THREE.ShaderMaterial({uniforms, vertexShader:VS, fragmentShader:frag, depthTest:false, depthWrite:false});
+  const s = new THREE.Scene(); s.add(new THREE.Mesh(quadGeo, m)); return {m, s};
+}
+
+const blurPass = pass(`
+  varying vec2 vUv;uniform sampler2D tSrc;uniform vec2 uDir;
+  void main(){
+    vec3 c=texture2D(tSrc,vUv).rgb*.227;
+    c+=(texture2D(tSrc,vUv+uDir*1.38).rgb+texture2D(tSrc,vUv-uDir*1.38).rgb)*.316;
+    c+=(texture2D(tSrc,vUv+uDir*3.23).rgb+texture2D(tSrc,vUv-uDir*3.23).rgb)*.07;
+    gl_FragColor=vec4(c,1.);
+  }`, {tSrc:{value:null}, uDir:{value:new THREE.Vector2()}});
+
+// drops canvas: R = water height, G = snowflake crystals on the glass
+const dCan = document.createElement('canvas');
+const dCtx = dCan.getContext('2d');
+const dTex = new THREE.CanvasTexture(dCan);
+dTex.minFilter = THREE.LinearFilter; dTex.generateMipmaps = false;
+
+const fogPass = pass(`
+  varying vec2 vUv;uniform sampler2D tPrev,tDrops;uniform vec2 uA,uB;uniform float uR,uWipe,uDt,uAspect,uInit;
+  float seg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.);return length(pa-ba*h);}
+  void main(){
+    float f=uInit>.5?1.:texture2D(tPrev,vUv).r;
+    f=min(f+uDt*.075*(1.15-f),1.);                 // condensation creeps back
+    vec2 p=vec2(vUv.x*uAspect,vUv.y);
+    float dd=seg(p,vec2(uA.x*uAspect,uA.y),vec2(uB.x*uAspect,uB.y));
+    f=min(f,mix(1.,smoothstep(uR*.45,uR,dd),uWipe)); // the wipe
+    float w=texture2D(tDrops,vUv).r;
+    f*=1.-clamp(w*3.,0.,1.)*min(uDt*14.,1.);       // water clears fog in its path
+    gl_FragColor=vec4(f,0.,0.,1.);
+  }`, {tPrev:{value:null},tDrops:{value:dTex},uA:{value:new THREE.Vector2()},uB:{value:new THREE.Vector2()},uR:{value:.08},uWipe:{value:0},uDt:{value:0},uAspect:{value:W/H},uInit:{value:1}});
+
+const glassPass = pass(`
+  varying vec2 vUv;uniform sampler2D tScene,tBlur,tFog,tDrops;uniform vec2 uDropTexel,uRes;uniform float uTime;
+  float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+  void main(){
+    vec4 dr=texture2D(tDrops,vUv);
+    float h=dr.r;
+    float hx=texture2D(tDrops,vUv+vec2(uDropTexel.x,0.)).r-texture2D(tDrops,vUv-vec2(uDropTexel.x,0.)).r;
+    float hy=texture2D(tDrops,vUv+vec2(0.,uDropTexel.y)).r-texture2D(tDrops,vUv-vec2(0.,uDropTexel.y)).r;
+    vec2 n=vec2(hx,hy);
+    float drop=smoothstep(.03,.18,h);
+    vec2 uvR=vUv-n*.09-(drop*n*.04);
+    vec3 sharp=texture2D(tScene,uvR).rgb;
+    vec3 blur=texture2D(tBlur,uvR).rgb;
+    float fog=texture2D(tFog,vUv).r;
+    // micro condensation texture: tiny beads in the fog
+    vec2 g=vUv*uRes/3.5;
+    float beads=smoothstep(.72,.95,vnoise(g))*.6+vnoise(g*.15+uTime*.01)*.4;
+    fog=clamp(fog*(.9+.2*vnoise(vUv*6.)),0.,1.)*(1.-drop);
+    vec3 frost=blur*1.05+vec3(.075,.09,.12)+beads*.035;
+    vec3 col=mix(sharp,frost,smoothstep(0.,1.,fog)*.94);
+    // droplet shading: dark rim, bright specular
+    float rim=smoothstep(.02,.07,h)*(1.-smoothstep(.07,.25,h));
+    col*=1.-rim*.35;
+    vec3 N=normalize(vec3(-n*7.,1.));
+    float spec=pow(max(dot(N,normalize(vec3(-.35,.55,1.))),0.),60.);
+    col+=spec*drop*.55;
+    // snowflakes that just landed on the glass
+    col=mix(col,vec3(.93,.96,1.),clamp(dr.g,0.,1.)*.9);
+    // vignette + grain
+    vec2 q=vUv-.5;col*=1.-dot(q,q)*.55;
+    col+=(hash(vUv*uRes+fract(uTime)*91.)-.5)*.035;
+    gl_FragColor=vec4(col,1.);
+  }`, {tScene:{value:null},tBlur:{value:null},tFog:{value:null},tDrops:{value:dTex},uDropTexel:{value:new THREE.Vector2()},uRes:{value:new THREE.Vector2()},uTime:{value:0}});
+
+/* ---------- droplet sprites ---------- */
+function sprite(draw){const c=document.createElement('canvas');c.width=c.height=64;draw(c.getContext('2d'));return c;}
+const dropSpr = sprite(c=>{const g=c.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,0,0,1)');g.addColorStop(.55,'rgba(255,0,0,.72)');g.addColorStop(.82,'rgba(255,0,0,.38)');g.addColorStop(1,'rgba(255,0,0,0)');
+  c.fillStyle=g;c.fillRect(0,0,64,64);});
+const flakeSpr = sprite(c=>{c.translate(32,32);c.strokeStyle='rgb(0,255,0)';c.lineCap='round';
+  for(let i=0;i<6;i++){c.rotate(Math.PI/3);c.lineWidth=3.2;c.beginPath();c.moveTo(0,0);c.lineTo(0,-27);c.stroke();
+    c.lineWidth=2;c.beginPath();c.moveTo(0,-12);c.lineTo(-7,-19);c.moveTo(0,-12);c.lineTo(7,-19);c.moveTo(0,-20);c.lineTo(-4,-24);c.moveTo(0,-20);c.lineTo(4,-24);c.stroke();}
+  c.fillStyle='rgb(0,255,0)';c.beginPath();c.arc(0,0,4,0,7);c.fill();});
+
+/* ---------- droplet simulation (screen px) ---------- */
+let drops = [];
+const DS = .5; // drops canvas scale vs CSS px
+function addDrop(x,y,r,flake){
+  if(!flake) return;
+  drops.push({x,y,r,age:flake?0:9,dur:1.2+Math.random()*1.6,flake,rot:Math.random()*6.28,fs:6+Math.random()*7,vy:0,wob:Math.random()*100,trail:0});
+  if (drops.length>520) { const i = drops.findIndex(d=>d.r<3 && !d.flake); drops.splice(i<0?0:i,1); }
+}
+function seedDrops(){
+  drops=[];
+  const n = Math.round(W*H/5200);
+  for(let i=0;i<n;i++) addDrop(Math.random()*W,Math.random()*H,1.2+Math.random()**3*7,false);
+}
+let flakeClock=0;
+function stepDrops(dt){
+  flakeClock += dt*(reduce?1.2:3.2);
+  while(flakeClock>1){flakeClock-=1; addDrop(Math.random()*W,Math.random()*H*.9,2.5+Math.random()*3.5,true);}
+  for(const d of drops){
+    d.age+=dt;
+    if(d.r>6.5 && d.vy===0 && Math.random()<dt*.25) d.vy=10;
+    if(d.vy>0){
+      d.vy=Math.min(d.vy+dt*(d.r*14),d.r*32);
+      d.y+=d.vy*dt; d.x+=Math.sin(d.y*.05+d.wob)*dt*14;
+      d.r-=dt*.35; d.trail+=d.vy*dt;
+      if(d.trail>9+Math.random()*16){d.trail=0; if(Math.random()<.6) addDrop(d.x+(Math.random()-.5)*2,d.y-d.r,d.r*(.22+Math.random()*.15),false);}
+      if(d.r<4.5){d.vy=0;}
+      if(Math.random()<dt*.6) d.vy*=.5; // stick and slip
+    }
+  }
+  // merge
+  for(let i=0;i<drops.length;i++){const a=drops[i]; if(a.dead) continue;
+    for(let j=i+1;j<drops.length;j++){const b=drops[j]; if(b.dead) continue;
+      const dx=a.x-b.x, dy=a.y-b.y, rr=(a.r+b.r)*.75;
+      if(dx*dx+dy*dy<rr*rr && (a.age>a.dur||!a.flake) && (b.age>b.dur||!b.flake)){
+        const big=a.r>=b.r?a:b, sm=big===a?b:a;
+        big.r=Math.min(Math.sqrt(a.r*a.r+b.r*b.r),16); big.vy=Math.max(big.vy,sm.vy); sm.dead=true;
+      }}}
+  drops=drops.filter(d=>!d.dead && d.y<H+30 && d.r>.6 && !(d.flake && d.age>d.dur));
+}
+function drawDrops(){
+  dCtx.globalCompositeOperation='source-over';
+  dCtx.fillStyle='#000'; dCtx.fillRect(0,0,dCan.width,dCan.height);
+  dCtx.globalCompositeOperation='lighter';
+  for(const d of drops){
+    const m = d.flake ? Math.min(d.age/d.dur,1) : 1;
+    const r = d.r*(d.flake? THREE.MathUtils.smoothstep(m,.25,1):1);
+    if(d.flake && m<1){
+      dCtx.globalAlpha=1-m*m; const s=d.fs*DS*2*(1-m*.4);
+      dCtx.save(); dCtx.translate(d.x*DS,d.y*DS); dCtx.rotate(d.rot); dCtx.drawImage(flakeSpr,-s/2,-s/2,s,s); dCtx.restore();
+      dCtx.globalAlpha=1;
+    }
+  }
+  dTex.needsUpdate=true;
+}
+
+/* ---------- pointer ---------- */
+const ptr = {x:-1,y:-1,px:-1,py:-1,moved:0,has:false};
+let wiped = 0;
+const cur = document.getElementById('cur'), hint = document.getElementById('hint');
+canvas.addEventListener('pointermove', e=>{
+  ptr.x=e.clientX; ptr.y=e.clientY;
+  if(!ptr.has){ptr.px=ptr.x;ptr.py=ptr.y;ptr.has=true;}
+  if(e.pointerType!=='touch'||e.buttons) ptr.moved=performance.now();
+  cur.style.left=e.clientX+'px'; cur.style.top=e.clientY+'px';
+});
+canvas.addEventListener('pointerdown', e=>{ptr.x=ptr.px=e.clientX;ptr.y=ptr.py=e.clientY;ptr.has=true;ptr.moved=performance.now();});
+canvas.addEventListener('pointerleave', ()=>{ptr.has=false; cur.style.left='-100px';});
+
+/* ---------- resize ---------- */
+function resize(){
+  W=innerWidth; H=innerHeight;
+  renderer.setSize(W,H,false);
+  camera.aspect=W/H; camera.updateProjectionMatrix();
+  const pw=Math.floor(W*DPR), ph=Math.floor(H*DPR);
+  rtScene.setSize(pw,ph);
+  const bw=Math.max(2,Math.floor(pw/6)), bh=Math.max(2,Math.floor(ph/6));
+  rtA.setSize(bw,bh); rtB.setSize(bw,bh);
+  fog0.setSize(Math.ceil(W/4),Math.ceil(H/4)); fog1.setSize(Math.ceil(W/4),Math.ceil(H/4));
+  fogPass.m.uniforms.uInit.value=1;
+  dCan.width=Math.ceil(W*DS); dCan.height=Math.ceil(H*DS);
+  dTex.dispose();
+  glassPass.m.uniforms.uDropTexel.value.set(1.5/dCan.width,1.5/dCan.height);
+  glassPass.m.uniforms.uRes.value.set(pw,ph);
+  // backdrop & text sizing
+  const bgH=2*40*TAN*1.1; bg.scale.set(bgH*W/H,bgH,1);
+  const visH=2*-TEXT_Z*TAN, visW=visH*W/H;
+  const tw=Math.min(visW*.92, visH*1.5);
+  textMesh.scale.set(tw/2, tw/2, 1); // plane is 2x1, canvas is 2:1
+  bgMat.uniforms.uAspect.value=W/H; snowMat.uniforms.uAspect.value=W/H; snowMat.uniforms.uH.value=H*DPR;
+  snowMat.uniforms.uPR.value=1; fogPass.m.uniforms.uAspect.value=W/H;
+  fogPass.m.uniforms.uR.value = touch ? .1 : .085;
+  seedDrops();
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- loop ---------- */
+const clock = new THREE.Clock();
+let t=0, wind=0, windVel=0, camX=0, camY=0, last=performance.now();
+function frame(){
+  requestAnimationFrame(frame);
+  const dt=Math.min(clock.getDelta(),1/20); t+=dt;
+  const now=performance.now();
+
+  // pointer → wind + parallax
+  const nx = ptr.has ? ptr.x/W-.5 : 0, ny = ptr.has ? ptr.y/H-.5 : 0;
+  const pdx = ptr.has ? (ptr.x-ptr.px) : 0;
+  windVel += (pdx*.004 - windVel)*Math.min(dt*3,1);
+  wind += (0.18 + windVel*6)*dt;
+  camX += (nx*.5-camX)*dt*2; camY += (-ny*.3-camY)*dt*2;
+  camera.position.set(camX,camY,0); camera.lookAt(0,0,TEXT_Z);
+
+  bgMat.uniforms.uTime.value=t; snowMat.uniforms.uTime.value=t; snowMat.uniforms.uWind.value=wind;
+
+  stepDrops(dt);
+  // wiping leaves beads of water along the edge
+  const active = ptr.has && now-ptr.moved<120;
+  if(active){
+    const dist=Math.hypot(ptr.x-ptr.px,ptr.y-ptr.py);
+    wiped+=dist;
+    if(dist>2 && Math.random()<Math.min(dist/40,.9)){
+      const a=Math.random()*6.28, rr=Math.min(W,H)*(touch?.1:.085)*(.85+Math.random()*.2);
+      addDrop(ptr.x+Math.cos(a)*rr,ptr.y+Math.sin(a)*rr,1.5+Math.random()*3.5,false);
+    }
+    if(wiped>900 && hint.style.opacity!=='0') hint.style.opacity='0';
+  }
+  drawDrops();
+
+  // 1. scene
+  renderer.setRenderTarget(rtScene); renderer.render(scene,camera);
+  // 2. blur (downsampled, two separable iterations)
+  const bu=blurPass.m.uniforms;
+  bu.tSrc.value=rtScene.texture; bu.uDir.value.set(1/rtA.width,0); renderer.setRenderTarget(rtA); renderer.render(blurPass.s,quadCam);
+  for(let k=0;k<2;k++){
+    bu.tSrc.value=rtA.texture; bu.uDir.value.set(0,(1+k)/rtA.height); renderer.setRenderTarget(rtB); renderer.render(blurPass.s,quadCam);
+    bu.tSrc.value=rtB.texture; bu.uDir.value.set((1+k)/rtA.width,0); renderer.setRenderTarget(rtA); renderer.render(blurPass.s,quadCam);
+  }
+  // 3. fog simulation (ping-pong)
+  const fu=fogPass.m.uniforms;
+  fu.tPrev.value=fog0.texture; fu.uDt.value=reduce?dt*.5:dt;
+  fu.uWipe.value=active?1:0;
+  fu.uA.value.set(ptr.px/W,1-ptr.py/H); fu.uB.value.set(ptr.x/W,1-ptr.y/H);
+  renderer.setRenderTarget(fog1); renderer.render(fogPass.s,quadCam);
+  fu.uInit.value=0;
+  [fog0,fog1]=[fog1,fog0];
+  ptr.px=ptr.x; ptr.py=ptr.y;
+  // 4. glass composite
+  const gu=glassPass.m.uniforms;
+  gu.tScene.value=rtScene.texture; gu.tBlur.value=rtA.texture; gu.tFog.value=fog0.texture; gu.uTime.value=t;
+  renderer.setRenderTarget(null); renderer.render(glassPass.s,quadCam);
+}
+frame();
+}
+</script>
+</body>
+</html>

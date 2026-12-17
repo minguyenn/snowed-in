@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tuyết vùi</title>
+<title>Snowed In — camera</title>
 <style>
 :root{color-scheme:dark;--ink:#e8eef6;--dim:#9fb0c4}
 *{box-sizing:border-box}
@@ -22,11 +22,11 @@ video{display:none}
 <body>
 <canvas id="snowCanvas"></canvas>
 <video id="snowCam" playsinline muted></video>
-<div id="snowStatus">Đang mở camera…</div>
+<div id="snowStatus">Opening your camera…</div>
 <div id="snowHud">
-  <p><b>Tuyết vùi</b> — ngồi càng lâu tuyết càng dâng.</p>
-  <p>Xoè bàn tay để lau · chỉ một ngón trỏ để viết lên sương · chu môi thổi để hà hơi — chữ cũ sẽ hiện lại · lắc đầu cho tuyết trên kính rụng</p>
-  <p><kbd>F</kbd> tuyết nhanh ×10 &nbsp;<kbd>Space</kbd> đóng băng &nbsp;<kbd>M</kbd> lật gương &nbsp;<kbd>R</kbd> làm lại &nbsp;<kbd>B</kbd> đổi nền &nbsp;<kbd>G</kbd> giữ để hà hơi &nbsp;<kbd>⌥</kbd>+kéo để viết &nbsp;<kbd>D</kbd> debug &nbsp;<kbd>H</kbd> ẩn/hiện bảng này</p>
+  <p><b>Snowed In</b> — the longer you sit, the higher the snow. <a href="/" style="color:inherit">← back</a></p>
+  <p>Open hand to wipe · one finger to write in the fog · pucker and blow to breathe on it — old writing reappears · shake your head to knock the snow off</p>
+  <p><kbd>F</kbd> snow ×10 &nbsp;<kbd>Space</kbd> freeze &nbsp;<kbd>M</kbd> mirror &nbsp;<kbd>R</kbd> clear &nbsp;<kbd>B</kbd> background &nbsp;<kbd>G</kbd> hold to breathe &nbsp;<kbd>⌥</kbd>+drag to write &nbsp;<kbd>D</kbd> debug &nbsp;<kbd>H</kbd> hide this</p>
 </div>
 <div id="snowDebug"></div>
 
@@ -515,10 +515,10 @@ let camErr='';
 async function startVision(){
   let stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'},audio:false}); }
-  catch(e){ camErr=(e&&e.name)||String(e); toast('Không mở được camera ('+camErr+') — vẫn dùng chuột để lau được.', 9000); return; }
+  catch(e){ camErr=(e&&e.name)||String(e); toast('Could not open the camera ('+camErr+') — you can still wipe with the mouse.', 9000); return; }
   video.srcObject=stream; await video.play();
   S.camOK=true; compPass.m.uniforms.uCam.value=1; resizeMap();
-  toast('Đang tải mô hình nhận diện…', 20000);
+  toast('Loading hand and face tracking…', 20000);
   try{
     const mp=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fs=await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
@@ -526,17 +526,17 @@ async function startVision(){
     const make=async(name,cls,path,extra)=>{
       for(const d of ['GPU','CPU']){
         try{ const m=await cls.createFromOptions(fs,{...base(path,d),...extra}); modelState[name]=d; return m; }
-        catch(e){ console.error(name,d,e); modelState[name]='lỗi: '+(e&&e.message||e); }
+        catch(e){ console.error(name,d,e); modelState[name]='error: '+(e&&e.message||e); }
       }
       return null;
     };
-    seg = await make('tách người', mp.ImageSegmenter, 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite', {outputCategoryMask:false,outputConfidenceMasks:true});
-    handLm = await make('tay', mp.HandLandmarker, 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', {numHands:2,minHandDetectionConfidence:.6,minTrackingConfidence:.5});
-    face = await make('mặt', mp.FaceLandmarker, 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', {numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
-    const bad=Object.entries(modelState).filter(([,v])=>String(v).startsWith('lỗi')).map(([k])=>k);
-    if(bad.length){ toast('Không tải được: '+bad.join(', ')+'. Nhấn D để xem chi tiết.', 9000); return; }
-    toast('Sẵn sàng. Ngồi yên, tuyết sẽ tới.', 3000);
-  }catch(e){ console.error(e); toast('Không tải được mô hình — camera vẫn hiện nhưng chưa nhận diện tay/mặt.', 8000); }
+    seg = await make('segmentation', mp.ImageSegmenter, 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite', {outputCategoryMask:false,outputConfidenceMasks:true});
+    handLm = await make('hands', mp.HandLandmarker, 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', {numHands:2,minHandDetectionConfidence:.6,minTrackingConfidence:.5});
+    face = await make('face', mp.FaceLandmarker, 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', {numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
+    const bad=Object.entries(modelState).filter(([,v])=>String(v).startsWith('error')).map(([k])=>k);
+    if(bad.length){ toast('Could not load: '+bad.join(', ')+'. Press D for details.', 9000); return; }
+    toast('Ready. Sit still — the snow is coming.', 3000);
+  }catch(e){ console.error(e); toast('Could not load tracking — the camera works, but hands and face are not detected.', 8000); }
 }
 
 // video-normalised landmark → screen px (honours cover crop + mirror)
@@ -608,7 +608,7 @@ function triggerShake(){
   if(S.frozen) return;
   S.shakeT=1.4; yawHist.length=0; for(let c=0;c<HN;c++) shedHead(c,1); S.gust=(Math.random()<.5?-1:1)*2.2;
   for(const d of drops) if(d.r>2) d.vy=Math.max(d.vy,20+d.r*6);
-  toast('lắc!', 800);
+  toast('shake!', 800);
 }
 // cling slides down and off the glass while shaking
 function slideCling(dt){
@@ -625,11 +625,11 @@ addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='g'){ S.keyBreath=true; return; }
   if(e.target!==document.body && e.target!==canvas) return;
   const k=e.key.toLowerCase();
-  if(k==='f'){S.fast=!S.fast; toast(S.fast?'Tuyết nhanh ×10':'Tốc độ thường');}
-  else if(k===' '){e.preventDefault(); S.frozen=!S.frozen; toast(S.frozen?'Đóng băng: tuyết, tay, mặt tạm dừng':'Chạy tiếp');}
-  else if(k==='m'){map.mirror=!map.mirror; compPass.m.uniforms.uMirror.value=map.mirror?1:0; toast(map.mirror?'Gương: bật (bạn thấy tự nhiên)':'Gương: tắt (người khác thấy đúng chiều)');}
-  else if(k==='r'){reset(); toast('Làm lại từ đầu');}
-  else if(k==='b'){S.replaceBg=!S.replaceBg; toast(S.replaceBg?'Nền: đêm tuyết phía sau bạn':'Nền: phòng thật của bạn');}
+  if(k==='f'){S.fast=!S.fast; toast(S.fast?'Snow ×10':'Normal speed');}
+  else if(k===' '){e.preventDefault(); S.frozen=!S.frozen; toast(S.frozen?'Frozen: snow, hands and face paused':'Running');}
+  else if(k==='m'){map.mirror=!map.mirror; compPass.m.uniforms.uMirror.value=map.mirror?1:0; toast(map.mirror?'Mirror on (feels natural to you)':'Mirror off (others see you the right way round)');}
+  else if(k==='r'){reset(); toast('Glass cleared');}
+  else if(k==='b'){S.replaceBg=!S.replaceBg; toast(S.replaceBg?'Background: snowy night behind you':'Background: your real room');}
   else if(k==='d'){dbg.style.display=dbg.style.display==='block'?'none':'block';}
   else if(k==='h'){hud.style.opacity=hud.style.opacity==='0'?1:0;}
 });
@@ -751,8 +751,8 @@ function frame(){
   if(dbg.style.display==='block'){
     const avg=pile.reduce((a,b)=>a+b,0)/NCOL;
     dbg.textContent=`camera   ${S.camOK?'on '+video.videoWidth+'x'+video.videoHeight:'off '+camErr}
-models   ${Object.entries(modelState).map(([k,v])=>k+': '+String(v).slice(0,40)).join(' | ')||'đang tải…'}
-mask     ${compPass.m.uniforms.uHasMask.value?'có':'chưa'}   ${visionErr}
+models   ${Object.entries(modelState).map(([k,v])=>k+': '+String(v).slice(0,40)).join(' | ')||'loading…'}
+mask     ${compPass.m.uniforms.uHasMask.value?'yes':'not yet'}   ${visionErr}
 present  ${S.present}   sit ${(S.sitTime/60).toFixed(1)} min
 pile     ${(avg*100).toFixed(1)}%   cold ${S.cold.toFixed(2)}
 blow     ${S.blowRaw.toFixed(2)}
