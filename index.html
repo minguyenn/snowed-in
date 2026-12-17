@@ -95,6 +95,9 @@ const bgMat = new THREE.ShaderMaterial({
     col=mix(col,col*vec3(1.55,1.18,.72),sun*hi*.85);
     col+=vec3(1.,.72,.36)*sun*.2;                          // haze of light in the air
     col+=vec3(1.,.8,.5)*exp(-dot(sp,sp)*14.)*.32;          // the bright core
+    // keep the headline readable: a soft, darker pool of shade behind it
+    vec2 hp=vec2((vUv.x-.5)*uAspect*.55,(vUv.y-.55)*1.25);
+    col*=.78*(1.-.38*exp(-dot(hp,hp)*7.));
     col=mix(vec3(.012,.02,.045),col,uReady);
     gl_FragColor=vec4(col,1.);
   }`,
