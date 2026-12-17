@@ -71,7 +71,7 @@ const camera = new THREE.PerspectiveCamera(50, W/H, 0.1, 100);
 const TAN = Math.tan(THREE.MathUtils.degToRad(25));
 
 // night backdrop with warm bokeh lamps
-// backdrop: a photo of snow, toned down to a cold dusk so the headline and the falling snow stay readable
+// backdrop: a snowy forest photo, toned down to a cold dusk with a low winter sun, so the headline and the falling snow stay readable
 const photo = new THREE.TextureLoader().load('assets/snow-bg.jpg', (t)=>{ bgMat.uniforms.uImgAspect.value = t.image.width/t.image.height; bgMat.uniforms.uReady.value = 1; });
 photo.minFilter = THREE.LinearFilter; photo.generateMipmaps = false;
 const bgMat = new THREE.ShaderMaterial({
@@ -82,12 +82,19 @@ const bgMat = new THREE.ShaderMaterial({
   void main(){
     // cover-fit the photo, framed on the band of rippled shadows just above the middle
     vec2 uv=vUv;
-    if(uAspect>uImgAspect){ uv.y=(uv.y-.5)*(uImgAspect/uAspect)+.58; }
+    if(uAspect>uImgAspect){ uv.y=(uv.y-.5)*(uImgAspect/uAspect)+.55; }
     else { uv.x=(uv.x-.5)*(uAspect/uImgAspect)+.5; }
     vec3 ph=texture2D(tPhoto,uv).rgb;
     float l=dot(ph,vec3(.299,.587,.114));
     vec3 col=mix(vec3(l),ph,.9)*vec3(.62,.68,.82);          // cold dusk tone
     col=pow(col,vec3(1.15))*.85;                             // deeper shadows, highlights kept
+    // low winter sun from the upper right: warms the highlights only, shadows stay cold
+    vec2 sp=vec2((vUv.x-.86)*uAspect,vUv.y-.9);
+    float sun=exp(-dot(sp,sp)*2.2);
+    float hi=smoothstep(.35,.9,l);
+    col=mix(col,col*vec3(1.55,1.18,.72),sun*hi*.85);
+    col+=vec3(1.,.72,.36)*sun*.2;                          // haze of light in the air
+    col+=vec3(1.,.8,.5)*exp(-dot(sp,sp)*14.)*.32;          // the bright core
     col=mix(vec3(.012,.02,.045),col,uReady);
     gl_FragColor=vec4(col,1.);
   }`,
