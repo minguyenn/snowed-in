@@ -24,12 +24,13 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 .ui b{font-weight:500;color:var(--ink)}
 .ui a{pointer-events:auto;color:var(--ink);text-decoration:none}
 .ui a.lnk:hover{text-decoration:underline}
-.cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+#cta{position:fixed;left:50%;top:66%;transform:translateX(-50%);display:flex;gap:10px;flex-wrap:wrap;justify-content:center;z-index:2;width:max-content;max-width:calc(100% - 32px)}
+#cta a{pointer-events:auto;text-decoration:none}
 .btn{padding:11px 16px;border-radius:999px;background:#e8eef6;color:#0b1220!important;font-size:14px;font-weight:500;min-height:44px;display:inline-flex;align-items:center}
 .btn.ghost{background:rgba(232,238,246,.08);color:var(--ink)!important;border:1px solid rgba(232,238,246,.35);backdrop-filter:blur(6px)}
 .btn:hover{filter:brightness(1.08)}
 .btn:focus-visible,.ui a:focus-visible{outline:2px solid #9cc4ff;outline-offset:2px}
-@media (max-width:640px){.ui.bot{flex-direction:column;align-items:stretch;gap:12px}.cta{justify-content:stretch}.btn{justify-content:center;flex:1}}
+@media (max-width:640px){.tag{display:none}#cta{flex-direction:column;width:calc(100% - 48px)}.btn{justify-content:center}}
 #hint{transition:opacity 1.2s ease;display:flex;gap:10px;align-items:center}
 #hint i{width:22px;height:22px;border:1px solid var(--dim);border-radius:50%;display:inline-block;position:relative}
 #hint i::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--ink);animation:pulse 2s ease-in-out infinite}
@@ -38,9 +39,10 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 @media (hover:none){#cur{display:none}}
 #fail{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;font-family:Fraunces,Georgia,serif;font-size:32px}
 </style>
-<div class="ui top"><span><b>Snowed In</b> · a winter window for your camera</span><a class="lnk" href="https://github.com/minguyenn/snowed-in">GitHub</a></div>
+<div class="ui top"><span><b>Snowed In</b><span class="tag"> · a winter window for your camera</span></span><a class="lnk" href="https://github.com/minguyenn/snowed-in">GitHub</a></div>
 <div class="ui bot"><span id="hint"><i></i><span id="hintText">Move your cursor to wipe the glass</span></span>
-<span class="cta"><a class="btn" href="/snow-buried">Try it with your camera</a><a class="btn ghost" href="https://github.com/minguyenn/snowed-in/archive/refs/heads/main.zip">Get the Meet extension</a></span></div>
+<span></span></div>
+<div class="cta" id="cta"><a class="btn" href="/snow-buried">Try it with your camera</a><a class="btn ghost" href="https://github.com/minguyenn/snowed-in/archive/refs/heads/main.zip">Get the Meet extension</a></div>
 <div id="cur"></div>
 <div id="fail">Snowed In needs WebGL to draw the glass.</div>
 <canvas id="gl"></canvas>
@@ -111,16 +113,22 @@ const TEXT_Z = -9;
 const tCan = document.createElement('canvas'); tCan.width = 2048; tCan.height = 1024;
 const tTex = new THREE.CanvasTexture(tCan);
 tTex.anisotropy = 4;
+const HEAD_Y = 520, SUB_Y = 660, CTA_Y = 790;   // rows on the 2048×1024 headline canvas
 function drawText(){
   const c = tCan.getContext('2d'); c.clearRect(0,0,2048,1024);
   c.fillStyle = '#f4efe6'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-  c.font = '300 250px Fraunces, Georgia, serif';
-  c.fillText('Snowed', 1024, 430);
-  c.font = 'italic 300 250px Fraunces, Georgia, serif';
-  c.fillText('in.', 1024, 690);
-  c.fillStyle = 'rgba(244,239,230,.72)';
+  // one line: "Snowed" upright, "in." in italic, centred together
+  const A = '300 270px Fraunces, Georgia, serif', B = 'italic 300 270px Fraunces, Georgia, serif';
+  c.font = A; const w1 = c.measureText('Snowed ').width;
+  c.font = B; const w2 = c.measureText('in.').width;
+  const x0 = 1024 - (w1 + w2) / 2;
+  c.textAlign = 'left';
+  c.font = A; c.fillText('Snowed ', x0, HEAD_Y);
+  c.font = B; c.fillText('in.', x0 + w1, HEAD_Y);
+  c.textAlign = 'center';
+  c.fillStyle = 'rgba(244,239,230,.78)';
   c.font = '400 58px "Be Vietnam Pro", system-ui, sans-serif';
-  c.fillText('a fogged-up window for your Google Meet camera', 1024, 860);
+  c.fillText('a fogged-up window for your Google Meet camera', 1024, SUB_Y);
   tTex.needsUpdate = true;
 }
 const textMesh = new THREE.Mesh(new THREE.PlaneGeometry(2,1), new THREE.MeshBasicMaterial({map:tTex, transparent:true, depthWrite:false}));
@@ -349,8 +357,9 @@ function resize(){
   // backdrop & text sizing
   const bgH=2*40*TAN*1.1; bg.scale.set(bgH*W/H,bgH,1);
   const visH=2*-TEXT_Z*TAN, visW=visH*W/H;
-  const tw=Math.min(visW*.92, visH*1.5);
+  const tw=Math.min(visW*1.35, visH*1.5);   // the lettering spans ~65% of its canvas, so this lets it fill narrow screens
   textMesh.scale.set(tw/2, tw/2, 1); // plane is 2x1, canvas is 2:1
+  document.getElementById('cta').style.top = `calc(${50 + ((CTA_Y-40-512)/1024)*(tw/2)/visH*100}% + 6px)`;
   bgMat.uniforms.uAspect.value=W/H; snowMat.uniforms.uAspect.value=W/H; snowMat.uniforms.uH.value=H*DPR;
   snowMat.uniforms.uPR.value=1; fogPass.m.uniforms.uAspect.value=W/H;
   fogPass.m.uniforms.uR.value = touch ? .1 : .085;
