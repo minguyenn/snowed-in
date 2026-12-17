@@ -2,6 +2,8 @@
 
 A fogged-up winter window for your camera. Wipe the glass with your hand, breathe on it to fog it up again, write in the condensation with one finger, and slowly get snowed in the longer you sit.
 
+**Live:** https://snowed-in-xi.vercel.app — wipe the glass on the landing page, or try it with your camera.
+
 Runs as a Chrome extension for **Google Meet**: every camera frame goes through the effect before Meet sees it, so Meet still thinks it is your normal camera. No OBS, no virtual camera.
 
 ## Install (Chrome, unpacked)
